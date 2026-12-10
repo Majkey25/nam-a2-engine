@@ -23,6 +23,10 @@
 #include "nam_a2full.h"
 #include "nam_a2lite.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Largest num_frames a2_process accepts: the smaller of the two engines'
  * NAM_A2LITE_MAX_BUFFER_SIZE / NAM_A2FULL_MAX_BUFFER_SIZE. */
 #if NAM_A2LITE_MAX_BUFFER_SIZE < NAM_A2FULL_MAX_BUFFER_SIZE
@@ -49,5 +53,9 @@ void a2_process(const float* in, float* out, int n);
 
 a2_model_t a2_model(void);
 const char* a2_model_name(a2_model_t m);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
