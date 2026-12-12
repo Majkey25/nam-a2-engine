@@ -22,7 +22,8 @@ The Cortex-M7 and Cortex-A76 engines are unchanged in API and output.
 
 - `adapters/nam-core`: an engine as a NeuralAmpModelerCore `DSP`
   (`nam_a2_engine::create_dsp`), and `nam_a2_engine::install()` to make it
-  core's A2 implementation through `nam::a2::set_factory`.
+  core's A2 implementation through `nam::a2::set_factory`
+  (NeuralAmpModelerCore 0.7.0 or later).
 
 **Accuracy**
 
