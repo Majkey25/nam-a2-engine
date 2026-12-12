@@ -5,8 +5,8 @@
 #   cmake --build build
 #   build/a2_host capture.nam
 #
-# CORE is a NeuralAmpModelerCore checkout that has nam::a2::set_factory, with
-# its submodules. capture.nam is an A2 capture as TONE3000 distributes it.
+# CORE is a checkout of NeuralAmpModelerCore 0.7.0 or later, with its
+# submodules. capture.nam is an A2 capture as TONE3000 distributes it.
 cmake_minimum_required(VERSION 3.15)
 project(a2_host LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)

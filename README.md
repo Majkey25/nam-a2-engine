@@ -202,12 +202,13 @@ auto model = nam::get_dsp("capture.nam"); // A2 models run on the engine
 ```
 
 Core reads the file, recognises an A2 model and handles every other kind; the
-engine is given the channel count and the weights. The resulting `DSP` takes
+engine is given which model it is, Lite or Full, and the weights. The resulting `DSP` takes
 blocks of any size, and prewarms in about the time of one frame with an
 engine that has `prewarm_constant`.
 
-`install()` needs a NeuralAmpModelerCore that has `nam::a2::set_factory`,
-built with `NAM_ENABLE_A2_FAST`. With any core,
+`install()` needs NeuralAmpModelerCore 0.7.0 or later, built with
+`NAM_ENABLE_A2_FAST`; core hands the engine the A2 models whose file gives
+48 kHz. With any core,
 `nam_a2_engine::create_dsp(channels, weights, sampleRate)` in
 `a2_engine_dsp.h` builds the same `DSP` directly.
 
