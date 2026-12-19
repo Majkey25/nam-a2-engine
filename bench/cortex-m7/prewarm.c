@@ -1,6 +1,6 @@
 /* Host check: compare the first notes after reset to a literal silent
  * pre-roll, then time reset + prewarm. These are not board timings. */
-#include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -11,7 +11,7 @@ static void play(float* out, int frames)
     unsigned seed = 41;
     for (int i = 0; i < frames;) {
         float in[A2_MAX_FRAMES];
-        int n = 1 + (int)(seed % A2_MAX_FRAMES);
+        int n = 1 + (int)((seed >> 16) % A2_MAX_FRAMES);
         if (n > frames - i) n = frames - i;
         for (int k = 0; k < n; ++k) {
             seed = 1664525u * seed + 1013904223u;
@@ -46,7 +46,9 @@ int main(int argc, char** argv)
         a2_reset();
         play(actual, frames);
         for (int i = 0; i < frames; ++i) {
-            if (!isfinite(actual[i]) || memcmp(actual + i, expected + i, sizeof(float))) {
+            uint32_t bits;
+            memcpy(&bits, actual + i, sizeof(bits));
+            if ((bits & 0x7f800000u) == 0x7f800000u || memcmp(actual + i, expected + i, sizeof(float))) {
                 fprintf(stderr, "%s frame %d: %.9g vs %.9g\n", argv[arg], i, actual[i], expected[i]);
                 return 1;
             }
@@ -57,7 +59,9 @@ int main(int argc, char** argv)
         do {
             a2_reset();
             ++calls;
-            ticks = clock() - start;
+            clock_t now = clock();
+            if (start == (clock_t)-1 || now == (clock_t)-1) return 1;
+            ticks = now - start;
         } while (ticks < CLOCKS_PER_SEC / 10);
         printf("%s: %d samples identical, reset + prewarm %.3f us (%d calls)\n",
                argv[arg], frames, 1e6 * ticks / CLOCKS_PER_SEC / calls, calls);

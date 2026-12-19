@@ -25,7 +25,7 @@
 #define NAM_A2LITE_IN_CHANNELS 1
 #define NAM_A2LITE_OUT_CHANNELS 1
 #define NAM_A2LITE_SAMPLE_RATE 48000.0f
-/* Receptive field: equivalent silent frames after a reset,
+/* Receptive field plus one: equivalent silent frames after a reset,
    as NeuralAmpModelerCore does (its WaveNet prewarm formula). */
 #define NAM_A2LITE_PREWARM_SAMPLES 6347
 
