@@ -74,6 +74,8 @@ static double render(int version, int block)
     const int in_place = !block && version;
     if (in_place)
         memcpy(dest, input, sizeof(input));
+    else
+        memset(dest, version ? 0x55 : 0xaa, sizeof(input));
     int next = 1;
     const double start = now();
     for (int i = 0; i < FRAMES;) {
