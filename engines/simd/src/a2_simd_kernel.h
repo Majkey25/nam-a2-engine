@@ -23,7 +23,8 @@
  * holds VL consecutive frames of one channel, and each lane computes one
  * frame in the order the reference model does. A tile is NV vectors of
  * frames taken through a whole layer with every channel's accumulator in a
- * register; channels * NV_LAYER is at most 16.
+ * register during convolution, in groups if needed; channels * NV_LAYER
+ * is at most 16.
  *
  * A block that is not a whole number of vectors is rounded up. The frames
  * past its end are written to the pad, where the next block overwrites them
@@ -63,10 +64,59 @@
         STATEMENT((n) + 3);                                                                                        \
     }
 
+/* Flattening Lite's channel loop avoids spills on recent MSVC builds.
+ * With 19.44 the extra pointers slow down short blocks and 32 frames.
+ * Keep one offset per tap there, as in Full. */
+#if defined(A2_MSVC_AVX2) && A2C == 3 && _MSC_VER != 1944
+#define A2_TAP const float* const
+#define TAP_CHANNELS A2C
+#else
+#define A2_TAP const int
+#define TAP_CHANNELS 1
+#endif
+
+#if defined(A2_MSVC_AVX2)
+K_INLINE void K_NAME(convolve)(VF* a, const float* conv, const float* bias, const float* h, int stride,
+                               A2_TAP* tap, int K, int f, int NV, int first_out, int outputs, int last)
+{
+#define SEED(n) a[n] = V_SPLAT(bias[first_out + (n) / NV])
+    A2_EACH(outputs * NV, SEED);
+#undef SEED
+
+    /* The dilated convolution: for each tap and input channel, one load per
+     * vector of frames, then one multiply-add per accumulator. */
+    const float* w = conv; /* [tap][in][out], even for a subset of outputs */
+    for (int k = 0; k < K * TAP_CHANNELS; k++) {
+#if TAP_CHANNELS > 1
+        (void)h; /* The pointers already include the history base. */
+        const float* past = tap[k] + f;
+#else
+        const float* past = h + tap[k] + f;
+#endif
+        for (int j = 0; j < A2C / TAP_CHANNELS; j++, w += A2C) {
+            VF s[16], wi[16];
+#define LOAD(v) s[v] = V_LOAD(past + (v) * VL)
+#define WEIGHT(i) wi[i] = V_SPLAT(w[first_out + (i)])
+#define STEP(n) a[n] = V_MADD(a[n], s[(n) % NV], wi[(n) / NV])
+            A2_EACH(NV, LOAD);
+            A2_EACH(outputs, WEIGHT);
+            A2_EACH(outputs * NV, STEP);
+#undef LOAD
+#undef WEIGHT
+#undef STEP
+            /* Only the last layer abuts the end of the history array.
+             * Keep the common case free of a per-channel branch. */
+            if (TAP_CHANNELS == 1 && (!last || j + 1 < A2C))
+                past += stride;
+        }
+    }
+}
+#endif
+
 /* NV vectors of frames, starting at frame f, through one layer.
  *
  *   h, stride       the layer's input history: channel c's plane is h + c * stride
- *   tap[k]          where the block starts in a plane, for tap k
+ *   tap             offset per tap, or pointer per (tap, channel) when flattened
  *   hs, hs_stride   the head's history, which every layer's activation is summed into
  *   d, d_stride     the next layer's input history, where the residual goes
  *   first           the first layer stores into hs: there is nothing to add to
@@ -77,11 +127,22 @@
  * vector n % NV.
  */
 K_INLINE void K_NAME(layer_tile)(const float* conv, const float* bias, const float* mixin, const float* layer1x1,
-                                 const float* layer1x1_bias, const float* h, int stride, const int* tap, int K,
+                                 const float* layer1x1_bias, const float* h, int stride, A2_TAP* tap, int K,
                                  const float* input, float* hs, int hs_stride, float* d, int d_stride, int f, int NV,
                                  int first, int last)
 {
     VF a[16];
+#if defined(A2_MSVC_AVX2)
+#if A2C == 8
+    /* Reuse each weight across two vectors. Four output channels at a
+     * time keep the eight live accumulators in the sixteen YMM registers. */
+    if (NV == 2) {
+        K_NAME(convolve)(a, conv, bias, h, stride, tap, K, f, NV, 0, 4, last);
+        K_NAME(convolve)(a + 8, conv, bias, h, stride, tap, K, f, NV, 4, 4, last);
+    } else
+#endif
+        K_NAME(convolve)(a, conv, bias, h, stride, tap, K, f, NV, 0, A2C, last);
+#else
 #define SEED(n) a[n] = V_SPLAT(bias[(n) / NV])
     A2_EACH(A2C * NV, SEED);
 #undef SEED
@@ -104,6 +165,7 @@ K_INLINE void K_NAME(layer_tile)(const float* conv, const float* bias, const flo
 #undef STEP
         }
     }
+#endif
 
     /* Input mixin, then LeakyReLU as max(z, 0.01 z); then sum the activation
      * into the head's history. */
@@ -128,10 +190,14 @@ K_INLINE void K_NAME(layer_tile)(const float* conv, const float* bias, const flo
     }
 
     /* Residual: the next layer's input is this layer's input plus layer1x1
-     * of the activation. tap[K - 1] is this block's own input. */
+     * of the activation. The last tap is this block's own input. */
     if (!last) {
         for (int i = 0; i < A2C; i++) {
+#if TAP_CHANNELS > 1
+            const float* own = tap[(K - 1) * A2C + i] + f;
+#else
             const float* own = h + (size_t)i * (size_t)stride + tap[K - 1] + f;
+#endif
             const float* w = layer1x1 + i; /* [in][out]: this output's weights are A2C apart */
             float* p = d + (size_t)i * (size_t)d_stride + f;
             VF r[16];
@@ -148,10 +214,9 @@ K_INLINE void K_NAME(layer_tile)(const float* conv, const float* bias, const flo
     }
 }
 
-/* A whole block through one layer: tiles of NV_LAYER vectors while they fit,
- * then of half as many, and so on down to one vector. */
+/* A whole block through one layer in tiles down to a single vector. */
 K_INLINE void K_NAME(layer)(const float* conv, const float* bias, const float* mixin, const float* layer1x1,
-                            const float* layer1x1_bias, const float* h, int stride, const int* tap, int K,
+                            const float* layer1x1_bias, const float* h, int stride, A2_TAP* tap, int K,
                             const float* input, float* hs, int hs_stride, float* d, int d_stride, int n, int first,
                             int last)
 {
@@ -162,6 +227,12 @@ K_INLINE void K_NAME(layer)(const float* conv, const float* bias, const float* m
     int f = 0;
     A2_SIMD_TILES(8);
     A2_SIMD_TILES(4);
+#if defined(A2_MSVC_AVX2) && A2C == 3
+    /* Four vectors are faster as 2 + 2 than as 3 + 1. */
+    for (; f + 3 * VL <= n && n - f != 4 * VL; f += 3 * VL)
+        K_NAME(layer_tile)(conv, bias, mixin, layer1x1, layer1x1_bias, h, stride, tap, K, input, hs, hs_stride, d,
+                           d_stride, f, 3, first, last);
+#endif
     A2_SIMD_TILES(2);
     for (; f < n; f += VL)
         K_NAME(layer_tile)(conv, bias, mixin, layer1x1, layer1x1_bias, h, stride, tap, K, input, hs, hs_stride, d,
@@ -199,6 +270,18 @@ K_TARGET static void K_NAME(run)(A2_SIMD_NAME(_t) * inst, const float* in, float
     const A2_SIMD_NAME(_weights_t)* w = inst->weights;
     A2_SIMD_NAME(_state_t)* s = inst->state;
     const int n = num_frames;
+#if defined(A2_MSVC_AVX2)
+#if A2C == 3 && TAP_CHANNELS == 1
+    /* MSVC 19.44 Lite can pair the partial vector with offset taps. */
+    const int padded = (n + VL - 1) / VL * VL;
+#else
+    /* With flattened Lite taps, pairing 9..15 frames loses on some EPYCs. */
+    const int padded = A2C == 3 && n < 2 * VL ? n : (n + VL - 1) / VL * VL;
+#endif
+#define A2_TILE_FRAMES padded
+#else
+#define A2_TILE_FRAMES n
+#endif
 
     /* The input, kept for the layers' mixin, and rechannelled into the first
      * layer's history. */
@@ -208,9 +291,15 @@ K_TARGET static void K_NAME(run)(A2_SIMD_NAME(_t) * inst, const float* in, float
     int at = a2_simd_make_room(h, A2C, stride, a2_simd_lookback(0), &s->write_pos[0], n);
     for (int c = 0; c < A2C; c++) {
         float* p = h + (size_t)c * (size_t)stride + at;
+#if defined(A2_MSVC_AVX2)
+        const VF r = V_SPLAT(w->rechannel[c]);
+        for (int f = 0; f < n; f += VL)
+            V_STORE(p + f, V_MUL(r, V_LOAD(inst->input + f)));
+#else
         const float r = w->rechannel[c];
         for (int f = 0; f < n; f++)
             p[f] = r * inst->input[f];
+#endif
     }
     s->write_pos[0] += n;
 
@@ -222,9 +311,25 @@ K_TARGET static void K_NAME(run)(A2_SIMD_NAME(_t) * inst, const float* in, float
     const float* conv = w->conv;
     for (int l = 0; l < A2_SIMD_LAYERS; l++) {
         const int K = a2_simd_kernel_sizes[l];
+#if TAP_CHANNELS > 1
+        const float* tap[15 * A2C];
+        int start = at - a2_simd_lookback(l);
+        for (int k = 0; k < K; ++k, start += a2_simd_dilations[l]) {
+            const float* p = h + start;
+            tap[k * A2C] = p;
+            tap[k * A2C + 1] = p + stride;
+            tap[k * A2C + 2] = p + 2 * stride;
+        }
+#elif defined(A2_MSVC_AVX2)
+        int tap[15];
+        int base = at - a2_simd_lookback(l);
+        for (int k = 0; k < K; k++, base += a2_simd_dilations[l])
+            tap[k] = base;
+#else
         int tap[15];
         for (int k = 0; k < K; k++)
             tap[k] = at - (K - 1 - k) * a2_simd_dilations[l];
+#endif
 
         /* The residual is written straight into the next layer's history. */
         float* d = h + (size_t)A2C * (size_t)stride;
@@ -242,16 +347,16 @@ K_TARGET static void K_NAME(run)(A2_SIMD_NAME(_t) * inst, const float* in, float
          * for its constants. */
         if (l == 0)
             K_NAME(layer)(conv, bias, mixin, l1, l1b, h, stride, tap, 6, inst->input, hs, hs_stride, d + d_at,
-                          d_stride, n, 1, 0);
+                          d_stride, A2_TILE_FRAMES, 1, 0);
         else if (l == A2_SIMD_LAYERS - 1)
             K_NAME(layer)(conv, bias, mixin, l1, l1b, h, stride, tap, 6, inst->input, hs, hs_stride, d + d_at,
-                          d_stride, n, 0, 1);
+                          d_stride, A2_TILE_FRAMES, 0, 1);
         else if (K == 6)
             K_NAME(layer)(conv, bias, mixin, l1, l1b, h, stride, tap, 6, inst->input, hs, hs_stride, d + d_at,
-                          d_stride, n, 0, 0);
+                          d_stride, A2_TILE_FRAMES, 0, 0);
         else
             K_NAME(layer)(conv, bias, mixin, l1, l1b, h, stride, tap, 15, inst->input, hs, hs_stride, d + d_at,
-                          d_stride, n, 0, 0);
+                          d_stride, A2_TILE_FRAMES, 0, 0);
 
         if (l + 1 < A2_SIMD_LAYERS)
             s->write_pos[l + 1] += n;
@@ -263,14 +368,23 @@ K_TARGET static void K_NAME(run)(A2_SIMD_NAME(_t) * inst, const float* in, float
     s->head_write_pos += n;
 
     int f = 0;
-    for (; f + NV_HEAD * VL <= n; f += NV_HEAD * VL)
+    for (; f + NV_HEAD * VL <= A2_TILE_FRAMES; f += NV_HEAD * VL)
         K_NAME(head_tile)(w->head, w->head_bias, w->head_scale, s->head_ring, hs_stride, hs_at, inst->output, f,
                           NV_HEAD);
+#if defined(A2_MSVC_AVX2)
+    if (f + 2 * VL <= padded) {
+        K_NAME(head_tile)(w->head, w->head_bias, w->head_scale, s->head_ring, hs_stride, hs_at, inst->output, f, 2);
+        f += 2 * VL;
+    }
+#endif
     for (; f < n; f += VL)
         K_NAME(head_tile)(w->head, w->head_bias, w->head_scale, s->head_ring, hs_stride, hs_at, inst->output, f, 1);
     memcpy(out, inst->output, (size_t)n * sizeof(float));
 }
 
+#undef A2_TILE_FRAMES
+#undef A2_TAP
+#undef TAP_CHANNELS
 #undef A2C
 #undef A2_EACH
 #undef A2_EACH_4
