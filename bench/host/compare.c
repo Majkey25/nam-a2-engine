@@ -142,7 +142,7 @@ int main(int argc, char** argv)
             return 2;
         printf("%s (%s)\n", argv[i], API(instruction_set)());
         if (timing) {
-            const int blocks[] = {8, 9, 15, 16, 24, 31, 32, 48, 64};
+            const int blocks[] = {8, 9, 10, 11, 12, 13, 14, 15, 16, 24, 31, 32, 48, 64};
             for (size_t j = 0; j < sizeof(blocks) / sizeof(blocks[0]); j++)
                 if (blocks[j] <= LIMIT && compare(blocks[j], 1))
                     return 1;
