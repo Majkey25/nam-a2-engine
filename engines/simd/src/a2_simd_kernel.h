@@ -228,7 +228,7 @@ K_INLINE void K_NAME(layer)(const float* conv, const float* bias, const float* m
     int f = 0;
     A2_SIMD_TILES(8);
     A2_SIMD_TILES(4);
-#if defined(A2_MSVC_AVX2) && A2C == 3
+#if NV_LAYER == 3
     /* Four vectors are faster as 2 + 2 than as 3 + 1. */
     for (; f + 3 * VL <= n && n - f != 4 * VL; f += 3 * VL)
         K_NAME(layer_tile)(conv, bias, mixin, layer1x1, layer1x1_bias, h, stride, tap, K, input, hs, hs_stride, d,
@@ -271,9 +271,9 @@ K_TARGET static void K_NAME(run)(A2_SIMD_NAME(_t) * inst, const float* in, float
     const A2_SIMD_NAME(_weights_t)* w = inst->weights;
     A2_SIMD_NAME(_state_t)* s = inst->state;
     const int n = num_frames;
-#if defined(A2_MSVC_AVX2)
+#if defined(A2_MSVC_AVX2) || NV_LAYER == 3
 #if A2C == 3 && TAP_CHANNELS == 1
-    /* MSVC 19.44 and older: Lite can pair the partial vector with offset taps. */
+    /* Clang, MSVC 19.44 and older: Lite can pair the partial vector with offset taps. */
     const int padded = (n + VL - 1) / VL * VL;
 #else
     /* With flattened Lite taps, pairing 9..15 frames loses on some EPYCs. */
