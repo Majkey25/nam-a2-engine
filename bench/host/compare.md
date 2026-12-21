@@ -62,36 +62,5 @@ build's median time in nanoseconds per sample, plus the median and 20th
 and 80th percentiles of the paired speedups. The ratio of the two medians
 can differ from the median paired speedup.
 
-## Windows measurement on 2026-12-19
-
-This run used an AMD Ryzen 5 3600, Windows 11 Pro, x64 MSVC 19.51.36260,
-`/O2 /fp:precise`, AVX2 + FMA, and the deluxe captures. Both builds ran
-on logical processor 4. Other work was active on the machine. The table
-reports paired speedups over `69e58b7` with the middle 60% of pairs in
-parentheses. Values above 1 indicate a faster candidate.
-
-| Frames | Lite (p20 to p80) | Full (p20 to p80) |
-|------:|-------------------:|------------------:|
-| 8 | 1.030 (0.825 to 1.173) | 0.981 (0.545 to 1.891) |
-| 9 | 1.561 (1.490 to 1.665) | 1.057 (0.963 to 1.151) |
-| 15 | 1.584 (1.354 to 1.657) | 1.071 (0.981 to 1.332) |
-| 16 | 1.237 (1.106 to 1.321) | 1.076 (0.959 to 1.299) |
-| 24 | 1.629 (1.482 to 1.679) | 1.065 (0.923 to 1.245) |
-| 31 | 1.550 (1.501 to 1.591) | 1.164 (1.024 to 1.300) |
-| 32 | 1.292 (1.184 to 1.346) | 1.133 (1.004 to 1.217) |
-| 48 | 1.459 (1.359 to 1.546) | 1.153 (1.001 to 1.343) |
-| 64 | 1.505 (1.384 to 1.563) | 1.021 (0.917 to 1.179) |
-
-Lite improved consistently at 9 to 64 frames in this run. Full gains
-were smaller and often within run-to-run variation. Its eight-frame
-median was slightly slower and the variation was particularly large.
-Repeat on the target machine before drawing conclusions about small
-differences or real-time scheduling. These measurements cover the raw
-engine only. They are separate from the best-of-seven synthetic signal
-benchmarks in `bench/results`.
-
-Both models passed the default exact check above. The deluxe captures
-also matched with maximum blocks of 15 and 16 and with the AVX, SSE2 and
-scalar builds at 64. The repository accuracy test passed all 20 real and
-random captures at the default maximum block size. Only MSVC on x64 was
-tested here.
+The [Windows results](../results/msvc-avx2-pairs.md) include all sizes
+from 9 through 15, where Lite processes a partial second vector.
