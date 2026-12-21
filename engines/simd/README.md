@@ -92,11 +92,14 @@ fastest measured on an Apple M4 Max. The original x86-64 widths came from
 measurements on a Core i5-8500T under MSVC.
 `bench/host` times a build.
 
-On MSVC with AVX2, A2-Lite precomputes each tap and channel address once per
-layer. Three vectors give nine independent accumulators. When four vectors
-remain, two pairs avoid a final tile with only three accumulators. Blocks
-of 9 to 15 frames use two single vectors in the layers and the head, as
-on the original path. A2-Full takes two vectors through the same weights,
+On MSVC with AVX2, A2-Lite uses three vectors for nine independent
+accumulators. When four vectors remain, two pairs avoid a final tile
+with only three accumulators. Lite normally prepares a pointer per tap
+and channel, and runs 9 to 15 frames as two single vectors. MSVC 19.44
+does better with one offset per tap and a pair of vectors at 9 to 15
+frames. The layout is selected at compile time.
+
+A2-Full takes two vectors through the same weights,
 four output channels at a time.
 Each group uses eight accumulators. Each output still visits every tap and
 input channel in the same order. See [the paired comparison](../../bench/host/compare.md)

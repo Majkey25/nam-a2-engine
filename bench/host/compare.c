@@ -33,8 +33,10 @@ const char* old_instruction_set(void);
 
 enum { FRAMES = 24000, PAIRS = 31 };
 static API(weights_t) weights;
-static API(state_t) state[2];
-static API(t) inst[2];
+/* Reinitialize the same storage for both runs so alignment cannot
+ * favor either build. Keep their output buffers separate for memcmp. */
+static API(state_t) state;
+static API(t) inst;
 static float input[FRAMES], output[2][FRAMES];
 static void (*const process[2])(API(t)*, const float* const*, float* const*, int) = {old_process, API(process)};
 
@@ -63,11 +65,11 @@ static int order(const void* a, const void* b)
 static double render(int version, int block)
 {
     if (version) {
-        API(init)(&inst[1], &weights, &state[1]);
-        API(prewarm)(&inst[1]);
+        API(init)(&inst, &weights, &state);
+        API(prewarm)(&inst);
     } else {
-        old_init(&inst[0], &weights, &state[0]);
-        old_prewarm(&inst[0]);
+        old_init(&inst, &weights, &state);
+        old_prewarm(&inst);
     }
 
     float* dest = output[version];
@@ -86,7 +88,7 @@ static double render(int version, int block)
             n = FRAMES - i;
         float* out = dest + i;
         const float* in = in_place ? out : input + i;
-        process[version](&inst[version], &in, &out, n);
+        process[version](&inst, &in, &out, n);
         i += n;
     }
     return (now() - start) * 1e9 / FRAMES;

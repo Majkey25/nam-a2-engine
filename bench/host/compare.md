@@ -55,8 +55,11 @@ candidate and separate input and output buffers on the baseline. This
 exercises the transition between partial and full tiles as the histories
 wrap. With the default limit of 64, the 16 files give 24,960,000 samples.
 
-The timed run alternates which build runs first. Initialization, prewarm
-and output comparison are outside the timed interval. Two warm-up pairs
+The timed run alternates which build runs first. Both builds initialize
+the same instance and history storage before each pass. This keeps cache
+alignment from favoring one build. The outputs stay separate for the
+bitwise check. Initialization, prewarm and comparison are outside the timed
+interval. Two warm-up pairs
 precede 31 measured pairs per block size. The executable prints each
 build's median time in nanoseconds per sample, plus the median and 20th
 and 80th percentiles of the paired speedups. The ratio of the two medians

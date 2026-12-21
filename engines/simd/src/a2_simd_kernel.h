@@ -64,10 +64,10 @@
         STATEMENT((n) + 3);                                                                                        \
     }
 
-/* With MSVC on AVX2, flattening the three input channels into the tap
- * table avoids spills from unrolling a short inner loop. Other kernels
- * cache a single offset per tap. */
-#if defined(A2_MSVC_AVX2) && A2C == 3
+/* Flattening Lite's channel loop avoids spills on recent MSVC builds.
+ * With 19.44 the extra pointers slow down short blocks and 32 frames.
+ * Keep one offset per tap there, as in Full. */
+#if defined(A2_MSVC_AVX2) && A2C == 3 && _MSC_VER != 1944
 #define A2_TAP const float* const
 #define TAP_CHANNELS A2C
 #else
@@ -116,7 +116,7 @@ K_INLINE void K_NAME(convolve)(VF* a, const float* conv, const float* bias, cons
 /* NV vectors of frames, starting at frame f, through one layer.
  *
  *   h, stride       the layer's input history: channel c's plane is h + c * stride
- *   tap             offset per tap, or pointer per (tap, channel) on AVX2 Lite with MSVC
+ *   tap             offset per tap, or pointer per (tap, channel) when flattened
  *   hs, hs_stride   the head's history, which every layer's activation is summed into
  *   d, d_stride     the next layer's input history, where the residual goes
  *   first           the first layer stores into hs: there is nothing to add to
@@ -271,9 +271,13 @@ K_TARGET static void K_NAME(run)(A2_SIMD_NAME(_t) * inst, const float* in, float
     A2_SIMD_NAME(_state_t)* s = inst->state;
     const int n = num_frames;
 #if defined(A2_MSVC_AVX2)
-    /* Lite runs 9..15 frames as two single vectors. Pairing them is
-     * slower on some EPYC cores. Count the partial vector elsewhere. */
+#if A2C == 3 && TAP_CHANNELS == 1
+    /* MSVC 19.44 Lite can pair the partial vector with offset taps. */
+    const int padded = (n + VL - 1) / VL * VL;
+#else
+    /* With flattened Lite taps, pairing 9..15 frames loses on some EPYCs. */
     const int padded = A2C == 3 && n < 2 * VL ? n : (n + VL - 1) / VL * VL;
+#endif
 #define A2_TILE_FRAMES padded
 #else
 #define A2_TILE_FRAMES n
