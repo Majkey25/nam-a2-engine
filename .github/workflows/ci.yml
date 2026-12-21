@@ -38,6 +38,8 @@ jobs:
           done
       - name: example check-all (both targets, both models, against the references)
         run: make -C example check-all
+      - name: Cortex-M7 prewarm matches silent input (host build)
+        run: make -C bench/cortex-m7 check-prewarm
       - name: Cortex-M7 benchmark output check (host build)
         run: |
           make -C bench/cortex-m7
