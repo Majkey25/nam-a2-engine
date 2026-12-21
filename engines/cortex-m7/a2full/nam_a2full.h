@@ -3,6 +3,10 @@
 
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* 2: caller-owned instances (nam_a2full_t, nam_a2full_state_t, nam_a2full_weights_t). */
 #define NAM_A2FULL_API_VERSION 2
 
@@ -106,5 +110,9 @@ void nam_a2full_process(nam_a2full_t* inst, const float* const* input, float* co
 /* Pack a flat weight array (C++ set_weights_ order) into dst.
    Returns 0 on success, -1 on weight count mismatch (dst untouched). */
 int nam_a2full_load_weights(nam_a2full_weights_t* dst, const float* weights, int num_weights);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* NAM_A2FULL_H */
