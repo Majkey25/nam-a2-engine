@@ -65,9 +65,10 @@
     }
 
 /* Flattening Lite's channel loop avoids spills on recent MSVC builds.
- * With 19.44 the extra pointers slow down short blocks and 32 frames.
+ * With 19.44 the extra pointers slow down short blocks; older builds are
+ * untested, so they take the same path.
  * Keep one offset per tap there, as in Full. */
-#if defined(A2_MSVC_AVX2) && A2C == 3 && _MSC_VER != 1944
+#if defined(A2_MSVC_AVX2) && A2C == 3 && _MSC_VER > 1944
 #define A2_TAP const float* const
 #define TAP_CHANNELS A2C
 #else
@@ -272,7 +273,7 @@ K_TARGET static void K_NAME(run)(A2_SIMD_NAME(_t) * inst, const float* in, float
     const int n = num_frames;
 #if defined(A2_MSVC_AVX2)
 #if A2C == 3 && TAP_CHANNELS == 1
-    /* MSVC 19.44 Lite can pair the partial vector with offset taps. */
+    /* MSVC 19.44 and older: Lite can pair the partial vector with offset taps. */
     const int padded = (n + VL - 1) / VL * VL;
 #else
     /* With flattened Lite taps, pairing 9..15 frames loses on some EPYCs. */

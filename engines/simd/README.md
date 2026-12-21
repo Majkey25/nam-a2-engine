@@ -95,8 +95,8 @@ measurements on a Core i5-8500T under MSVC.
 On MSVC with AVX2, A2-Lite uses three vectors for nine independent
 accumulators. When four vectors remain, two pairs avoid a final tile
 with only three accumulators. Lite normally prepares a pointer per tap
-and channel, and runs 9 to 15 frames as two single vectors. MSVC 19.44
-does better with one offset per tap and a pair of vectors at 9 to 15
+and channel, and runs 9 to 15 frames as two single vectors. MSVC 19.44 and older
+do better with one offset per tap and a pair of vectors at 9 to 15
 frames. The layout is selected at compile time.
 
 A2-Full takes two vectors through the same weights,
