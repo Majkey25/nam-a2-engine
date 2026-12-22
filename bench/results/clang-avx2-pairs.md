@@ -36,8 +36,10 @@ Each process links two copies of the baseline, one as a control, and two of
 the candidate. The table shows the first of those. All four run in random
 order on the same state, 24,000 frames of guitar DI per pass and 11 rounds
 per block size. A cell pools four process launches for each of the `deluxe`,
-`5153` and `jc` captures. The "varying" row cycles through
-every size from 1 to 64. The control measured 0.987 to 1.008.
+`5153` and `jc` captures. The "varying" row cycles through every size from 1
+to 64. The control measured 0.987 to 1.008. This four-copy driver is not in
+the repository, so the commands under [Reproduce](#reproduce) do not
+regenerate this table.
 
 Blocks of 1 to 8, 16 and 32 frames run the same machine code as before,
 behind one size check. The first copy of the candidate measured 0.991 to
@@ -46,8 +48,9 @@ percent when the linker places it elsewhere. I checked this with the
 clang-cl 20 build only: over 36 random layouts at 2, 8, 16 and 32 frames, the
 old and new kernels averaged within 0.3% of each other, with a similar spread.
 
-The unmodified [compare.c](../host/compare.md) gave the same picture: 1.08 to
-1.43 at the other sizes, and 0.985 to 1.010 at 8, 16 and 32 frames.
+Three single launches of the unmodified [compare.c](../host/compare.md) on the
+same PC measured 1.08 to 1.43 at the other sizes, and 0.985 to 1.010 at 8, 16
+and 32 frames.
 
 ## With AVX2 enabled for the whole build
 
@@ -91,12 +94,16 @@ All six builds matched the baseline bit for bit over random block sizes,
 seven captures, noise, impulses, denormals, resets and capture switches.
 `compare.c` found no difference at any block size from 1 to 64, or at build
 limits of 9, 15, 16, 31 and 32. Four builds with AVX2 enabled throughout
-matched in the same way at the default limit. A2-Full compiles to the same object code.
+matched in the same way at the default limit. For A2-Full, the old and new
+sources compile to the same object. That is an identity check, not a timing
+result.
 
 ## Reproduce
 
-Run this from the repository root in a POSIX shell with Clang. Add
-`-mavx2 -mfma` to both compiler lines for a build with AVX2 enabled throughout.
+These commands check exact output over all 16 files, then time one launch on
+one capture per model, with one copy of each build. Run them from the
+repository root in a POSIX shell with Clang. Add `-mavx2 -mfma` to both
+compiler lines for a build with AVX2 enabled throughout.
 
 ```sh
 d=$(mktemp -d)
@@ -114,11 +121,30 @@ for m in a2lite a2full; do
 done
 ```
 
+## Other machines
+
+These were measured separately and are not in the tables above, which come
+from one Ryzen 5 3600. All of them ran the unmodified `compare.c` on the
+deluxe capture, built from `059e6b6`.
+
+- A Core i7-10610U with Clang 20.1.8 measured 1.115 to 1.319 at `-O2` and
+  1.091 to 1.476 at `-O3` at the sizes that use the new kernel. At 8, 16 and 32
+  frames it measured 0.991 to 1.007 and 0.989 to 1.003. These are medians of
+  six launches per level.
+- [Shared runners][first] with Clang 18.1.3 on Ubuntu (EPYC 9V45 and 9V74) and
+  clang-cl 20.1.8 on Windows (EPYC 7763) measured 1.09 to 1.37 at the sizes
+  that use the new kernel.
+
+The two Ubuntu jobs in that first run are marked failed. A separate check of
+the object files compared the wrong ones because their names collided. The
+exact-output, accuracy and timing steps passed. The [corrected check][fixed]
+passed, and so did the [final run][final] on `4b6da4a`.
+
 ## Limits
 
-The tables come from one Ryzen 5 3600. [Shared runners][runs] with Clang
-18.1.3 on Ubuntu (EPYC 9V45 and 9V74) and clang-cl 20.1.8 on Windows (EPYC
-7763) gave 1.09 to 1.37 at the sizes that use the new kernel. Intel processors
-are not timed here. Apple's Clang keeps the previous kernel.
+All timings use the default block limit of 64. They cover the engine only, not
+a host or an audio driver. Apple's Clang keeps the previous kernel.
 
-[runs]: https://github.com/Majkey25/nam-a2-engine/actions/runs/51018249679
+[first]: https://github.com/Majkey25/nam-a2-engine/actions/runs/51018249679
+[fixed]: https://github.com/Majkey25/nam-a2-engine/actions/runs/51019055092
+[final]: https://github.com/Majkey25/nam-a2-engine/actions/runs/51022482555
