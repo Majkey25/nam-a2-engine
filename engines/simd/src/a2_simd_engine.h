@@ -140,6 +140,18 @@ static inline int a2_simd_make_room(float* ring, int channels, int columns, int 
 #define NV_HEAD 4
 #include "a2_simd_kernel.h"
 
+#if defined(__clang__) && !defined(__apple_build_version__) && A2_SIMD_CHANNELS == 3
+/* Clang gets two AVX2 kernels for Lite: this one, and one with three vectors
+ * per tile. In one function, its code for the narrower tiles gets slower.
+ * noinline keeps them apart when the whole build enables AVX2 and FMA.
+ * Apple's Clang is unmeasured. */
+#define A2_CLANG_LITE_AVX2
+__attribute__((noinline)) A2_SIMD_TARGET("avx2,fma") static void
+a2_simd_avx2_run(A2_SIMD_NAME(_t) * inst, const float* in, float* out, int num_frames);
+__attribute__((noinline)) A2_SIMD_TARGET("avx2,fma") static void
+a2_simd_avx2_wide_run(A2_SIMD_NAME(_t) * inst, const float* in, float* out, int num_frames);
+#endif
+
 #define K_NAME(x) a2_simd_avx2_##x
 #define K_TARGET A2_SIMD_TARGET("avx2,fma")
 #define VF __m256
@@ -161,10 +173,7 @@ static inline int a2_simd_make_room(float* ring, int channels, int columns, int 
 #include "a2_simd_kernel.h"
 #undef A2_MSVC_AVX2
 
-#if defined(__clang__) && !defined(__apple_build_version__) && A2_SIMD_CHANNELS == 3
-/* Lite again, three vectors per tile. In one function with the kernel above,
- * Clang's code for the narrower tiles gets slower, so this is a second one.
- * Apple's Clang is unmeasured. */
+#if defined(A2_CLANG_LITE_AVX2)
 #define K_NAME(x) a2_simd_avx2_wide_##x
 #define K_TARGET A2_SIMD_TARGET("avx2,fma")
 #define VF __m256
