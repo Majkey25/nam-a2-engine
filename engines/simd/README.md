@@ -108,9 +108,9 @@ for measurements and exact audio checks on a Ryzen 5 3600.
 
 Clang builds hold two AVX2 kernels for A2-Lite. Blocks of 1 to 8, 16 and 32
 frames use the one with two vectors per tile. Other sizes use one with three,
-which also pairs the vectors at 9 to 15 frames. They are separate functions
-because Clang's code for the narrow tiles gets slower when the wide ones share
-its function. Both keep one offset per tap. See
+which also pairs the vectors at 9 to 15 frames. They are separate `noinline`
+functions, so blocks that gain nothing from the wide tiles keep their previous
+code. Both keep one offset per tap. See
 [the Clang timings](../../bench/results/clang-avx2-pairs.md).
 
 A tile's accumulators must stay in registers, so the kernel writes the
