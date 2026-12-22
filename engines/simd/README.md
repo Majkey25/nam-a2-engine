@@ -84,6 +84,7 @@ Vectors of frames per tile in a layer, per instruction set:
 | NEON, ARMv7 | 2 | 1 |
 | SSE2, AVX, AVX2 (except below) | 2 | 1 |
 | AVX2 + FMA, MSVC | 3 | 2 |
+| AVX2 + FMA, Clang except Apple's | 2 or 3 | 1 |
 | simd128 | 2 | 1 |
 | plain C | 4 | 2 |
 
@@ -104,6 +105,13 @@ four output channels at a time.
 Each group uses eight accumulators. Each output still visits every tap and
 input channel in the same order. See [the paired comparison](../../bench/host/compare.md)
 for measurements and exact audio checks on a Ryzen 5 3600.
+
+Clang builds hold two AVX2 kernels for A2-Lite. Blocks of 1 to 8, 16 and 32
+frames use the one with two vectors per tile. Other sizes use one with three,
+which also pairs the vectors at 9 to 15 frames. They are separate `noinline`
+functions, so blocks that gain nothing from the wide tiles keep their previous
+code. Both keep one offset per tap. See
+[the Clang timings](../../bench/results/clang-avx2-pairs.md).
 
 A tile's accumulators must stay in registers, so the kernel writes the
 statements over them out one by one (`A2_EACH`) instead of looping. MSVC keeps

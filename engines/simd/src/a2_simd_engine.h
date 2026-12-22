@@ -140,6 +140,18 @@ static inline int a2_simd_make_room(float* ring, int channels, int columns, int 
 #define NV_HEAD 4
 #include "a2_simd_kernel.h"
 
+#if defined(__clang__) && !defined(__apple_build_version__) && A2_SIMD_CHANNELS == 3
+/* Clang gets two AVX2 kernels for Lite: this one, and one with three vectors
+ * per tile. In one function, its code for the narrower tiles gets slower.
+ * noinline keeps them apart when the whole build enables AVX2 and FMA.
+ * Apple's Clang is unmeasured. */
+#define A2_CLANG_LITE_AVX2
+__attribute__((noinline)) A2_SIMD_TARGET("avx2,fma") static void
+a2_simd_avx2_run(A2_SIMD_NAME(_t) * inst, const float* in, float* out, int num_frames);
+__attribute__((noinline)) A2_SIMD_TARGET("avx2,fma") static void
+a2_simd_avx2_wide_run(A2_SIMD_NAME(_t) * inst, const float* in, float* out, int num_frames);
+#endif
+
 #define K_NAME(x) a2_simd_avx2_##x
 #define K_TARGET A2_SIMD_TARGET("avx2,fma")
 #define VF __m256
@@ -160,6 +172,35 @@ static inline int a2_simd_make_room(float* ring, int channels, int columns, int 
 #define NV_HEAD 4
 #include "a2_simd_kernel.h"
 #undef A2_MSVC_AVX2
+
+#if defined(A2_CLANG_LITE_AVX2)
+#define K_NAME(x) a2_simd_avx2_wide_##x
+#define K_TARGET A2_SIMD_TARGET("avx2,fma")
+#define VF __m256
+#define VL 8
+#define V_LOAD(p) _mm256_loadu_ps(p)
+#define V_STORE(p, v) _mm256_storeu_ps(p, v)
+#define V_SPLAT(x) _mm256_set1_ps(x)
+#define V_ADD(a, b) _mm256_add_ps(a, b)
+#define V_MUL(a, b) _mm256_mul_ps(a, b)
+#define V_MAX(a, b) _mm256_max_ps(a, b)
+#define V_MADD(c, a, b) _mm256_fmadd_ps(a, b, c)
+#define NV_LAYER 3
+#define NV_HEAD 4
+#include "a2_simd_kernel.h"
+
+/* At 1 to 8, 16 and 32 frames both kernels would use the same tiles. */
+static void a2_simd_avx2_lite_run(A2_SIMD_NAME(_t) * inst, const float* in, float* out, int num_frames)
+{
+    if (num_frames <= 8 || num_frames == 16 || num_frames == 32)
+        a2_simd_avx2_run(inst, in, out, num_frames);
+    else
+        a2_simd_avx2_wide_run(inst, in, out, num_frames);
+}
+#define A2_SIMD_AVX2_RUN a2_simd_avx2_lite_run
+#else
+#define A2_SIMD_AVX2_RUN a2_simd_avx2_run
+#endif
 
 /* CPUID leaf `leaf`, subleaf 0, as eax, ebx, ecx, edx; and XCR0. */
 static void a2_simd_cpuid(unsigned leaf, unsigned r[4])
@@ -212,7 +253,7 @@ static int a2_simd_x86_level(void)
     return level;
 }
 #define A2_SIMD_RUN                                                                                                 \
-    (a2_simd_x86_level() == 2 ? a2_simd_avx2_run : a2_simd_x86_level() == 1 ? a2_simd_avx_run : a2_simd_sse2_run)
+    (a2_simd_x86_level() == 2 ? A2_SIMD_AVX2_RUN : a2_simd_x86_level() == 1 ? a2_simd_avx_run : a2_simd_sse2_run)
 #define A2_SIMD_INSTRUCTION_SET() (a2_simd_x86_level() == 2 ? "avx2+fma" : a2_simd_x86_level() == 1 ? "avx" : "sse2")
 
 #elif defined(A2_SIMD_SET_WASM)
