@@ -1,0 +1,233 @@
+namespace nam
+
+// Mirrors the packed (tap, input, output) weights in a2_simd_api.h.
+// Borrow the C capture in place, including the final head bias and scale.
+@repr(C)
+pub struct Full {
+    pub rechannel: [f32; 8]
+    pub conv: [f32; 9984]
+    pub conv_bias: [f32; 184]
+    pub mixin: [f32; 184]
+    pub layer1x1: [f32; 1472]
+    pub layer1x1_bias: [f32; 184]
+    pub head: [f32; 128]
+    pub head_bias: f32
+    pub head_scale: f32
+}
+
+@repr(C)
+pub struct Lite {
+    pub rechannel: [f32; 3]
+    pub conv: [f32; 1404]
+    pub conv_bias: [f32; 69]
+    pub mixin: [f32; 69]
+    pub layer1x1: [f32; 207]
+    pub layer1x1_bias: [f32; 69]
+    pub head: [f32; 48]
+    pub head_bias: f32
+    pub head_scale: f32
+}
+
+// The shim owns the padded input and output buffers. Returning the new head
+// cursor leaves zero available as the Blood runtime's trap sentinel.
+@export("blood_a2_full")
+pub fn full(w: Full, x: [f32], mut y: [f32], mut rings: [f32], mut head: [f32],
+            mut cursors: [i32], pos: i32, n: u64) -> i32 {
+    run(8, w.rechannel, w.conv, w.conv_bias, w.mixin, w.layer1x1, w.layer1x1_bias,
+        w.head, w.head_bias, w.head_scale, x, mut y, mut rings, mut head, mut cursors, pos, n)
+}
+
+@export("blood_a2_lite")
+pub fn lite(w: Lite, x: [f32], mut y: [f32], mut rings: [f32], mut head: [f32],
+            mut cursors: [i32], pos: i32, n: u64) -> i32 {
+    run(3, w.rechannel, w.conv, w.conv_bias, w.mixin, w.layer1x1, w.layer1x1_bias,
+        w.head, w.head_bias, w.head_scale, x, mut y, mut rings, mut head, mut cursors, pos, n)
+}
+
+priv const DILATION: [u64; 23] = [
+    1, 3, 7, 17, 41, 101, 239, 1, 3, 7, 17, 41, 101, 239,
+    1, 13, 1, 3, 7, 17, 41, 101, 239
+]
+
+@inline(always)
+priv fn taps(layer: u64) -> u64 {
+    if layer == 14 || layer == 15 { 15 } else { 6 }
+}
+
+@inline(always)
+priv fn splat(x: f32) -> simd<f32, 8> { std.simd.f32x8.splat(x) }
+
+@inline(always)
+priv fn load(xs: [f32], i: u64) -> simd<f32, 8> { std.simd.f32x8.load_slice(xs, i) }
+
+// Each channel has one history plane. Move the latest lookback samples
+// to the front before appending the next block. The eight-sample pad
+// makes a final whole-vector read safe. The next block overwrites its tail.
+@inline(always)
+@overflow(wrap)
+priv fn reserve(mut ring: [f32], base: u64, stride: u64, c: u64, lookback: u64, pos: i32, n: u64) -> u64 {
+    let at = pos.to_u64()
+    if at + n + 8 <= stride { return at }
+    for i in 0..c {
+        let start = base + i * stride
+        let src = start + at - lookback
+        let f: u64 = 0
+        while f < lookback {
+            let history = load(ring, src + f)
+            history.store_slice(mut ring, start + f)
+            f += 8
+        }
+    }
+    lookback
+}
+
+// Eight adjacent frames per vector. Specialize the tile size and number
+// of channels at each call so the accumulators can stay in registers.
+@inline(always)
+@overflow(wrap)
+priv fn tile(c: u64, vectors: u64, conv: [f32], bias: [f32], mixin: [f32],
+             residual: [f32], residual_bias: [f32], x: [f32], mut rings: [f32], mut head: [f32],
+             layer: u64, weights: u64, base: u64, stride: u64, next: u64, next_stride: u64,
+             head_at: u64, head_stride: u64, frame: u64) {
+    let a: [simd<f32, 8>; 12] = [splat(0.0); 12]
+    let offset = layer * c
+    for i in 0..c {
+        for v in 0..vectors {
+            a[i * vectors + v] = splat(bias[offset + i])
+        }
+    }
+
+    let k = taps(layer)
+    let step = DILATION[layer]
+    let w = weights
+    for t in 0..k {
+        let tap = base + frame - (k - 1 - t) * step
+        // Check the whole tap once before broadcasting individual weights.
+        let matrix = conv[w..w + c * c]
+        for j in 0..c {
+            for v in 0..vectors {
+                let s = load(rings, tap + j * stride + v * 8)
+                for i in 0..c {
+                    let ix = i * vectors + v
+                    a[ix] = s.fma(splat(matrix[j * c + i]), a[ix])
+                }
+            }
+        }
+        w += c * c
+    }
+
+    for i in 0..c {
+        for v in 0..vectors {
+            let ix = i * vectors + v
+            let f = frame + v * 8
+            let z = load(x, f).fma(splat(mixin[offset + i]), a[ix])
+            let active = z.max(z * splat(0.01))
+            a[ix] = active
+            let dest = head_at + i * head_stride + f
+            let sum = if layer == 0 { active } else { load(head, dest) + active }
+            sum.store_slice(mut head, dest)
+        }
+    }
+
+    if layer == 22 { return }
+    for i in 0..c {
+        for v in 0..vectors {
+            let f = frame + v * 8
+            let r = splat(residual_bias[offset + i])
+            for j in 0..c {
+                r = a[j * vectors + v].fma(splat(residual[(offset + j) * c + i]), r)
+            }
+            let y = load(rings, base + i * stride + f) + r
+            y.store_slice(mut rings, next + i * next_stride + f)
+        }
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn project(c: u64, vectors: u64, weights: [f32], bias: f32, scale: f32, head: [f32],
+                stride: u64, start: u64, mut y: [f32], frame: u64) {
+    let sums = [splat(bias); 4]
+    for k in 0..16 {
+        for j in 0..c {
+            let w = splat(weights[k * c + j])
+            let at = start + j * stride + k + frame
+            for v in 0..vectors {
+                sums[v] = load(head, at + v * 8).fma(w, sums[v])
+            }
+        }
+    }
+    for v in 0..vectors {
+        let output = sums[v] * splat(scale)
+        output.store_slice(mut y, frame + v * 8)
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn run(c: u64, rechannel: [f32], conv: [f32], bias: [f32], mixin: [f32],
+            residual: [f32], residual_bias: [f32], projection: [f32], head_bias: f32, scale: f32,
+            x: [f32], mut y: [f32], mut rings: [f32], mut head: [f32],
+            mut cursors: [i32], pos: i32, n: u64) -> i32 {
+    let padded = (n + 7) / 8 * 8
+    let first = (taps(0) - 1) * DILATION[0]
+    let stride = 2 * first + x.len()
+    let base: u64 = 0
+    let at = reserve(mut rings, base, stride, c, first, cursors[0], n)
+    for i in 0..c {
+        let f: u64 = 0
+        while f < padded {
+            let signal = load(x, f) * splat(rechannel[i])
+            signal.store_slice(mut rings, at + i * stride + f)
+            f += 8
+        }
+    }
+    let head_stride = 30 + x.len()
+    let head_at = reserve(mut head, 0, head_stride, c, 15, pos, n)
+
+    let w: u64 = 0
+    for layer in 0..23 {
+        cursors[layer] = (at + n).to_i32()
+        let next = base + c * stride
+        let next_at: u64 = 0
+        let next_stride: u64 = 0
+        if layer < 22 {
+            let lookback = (taps(layer + 1) - 1) * DILATION[layer + 1]
+            next_stride = 2 * lookback + x.len()
+            next_at = reserve(mut rings, next, next_stride, c, lookback, cursors[layer + 1], n)
+        }
+
+        let f: u64 = 0
+        if c == 3 {
+            while f + 32 <= padded {
+                tile(c, 4, conv, bias, mixin, residual, residual_bias, x, mut rings, mut head,
+                     layer, w, base + at, stride, next + next_at, next_stride, head_at, head_stride, f)
+                f += 32
+            }
+            while f + 16 <= padded {
+                tile(c, 2, conv, bias, mixin, residual, residual_bias, x, mut rings, mut head,
+                     layer, w, base + at, stride, next + next_at, next_stride, head_at, head_stride, f)
+                f += 16
+            }
+        }
+        while f < padded {
+            tile(c, 1, conv, bias, mixin, residual, residual_bias, x, mut rings, mut head,
+                 layer, w, base + at, stride, next + next_at, next_stride, head_at, head_stride, f)
+            f += 8
+        }
+        w += taps(layer) * c * c
+        base = next
+        at = next_at
+        stride = next_stride
+    }
+    let f: u64 = 0
+    while f + 32 <= padded {
+        project(c, 4, projection, head_bias, scale, head, head_stride, head_at - 15, mut y, f)
+        f += 32
+    }
+    while f < padded {
+        project(c, 1, projection, head_bias, scale, head, head_stride, head_at - 15, mut y, f)
+        f += 8
+    }
+    (head_at + n).to_i32()
+}

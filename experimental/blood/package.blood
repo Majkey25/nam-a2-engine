@@ -1,0 +1,5 @@
+Package {
+    name: "nam"
+    caps: []
+    ffi: Ffi { symbols: ["blood_a2_full", "blood_a2_lite"] }
+}
