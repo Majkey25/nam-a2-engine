@@ -1,0 +1,50 @@
+name: Blood DSP experiment a2-v1
+on:
+  push:
+    branches: ['ci/blood-a2-v1']
+permissions:
+  contents: read
+jobs:
+  compare:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            cpu: x86_64
+            digest: 22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a
+          - os: ubuntu-24.04-arm
+            cpu: arm64
+            digest: d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 756c5a5f8a96e082fb4a05142776de778735e462
+          persist-credentials: false
+      - name: Compare release kernels
+        shell: bash
+        env:
+          CC: clang-18
+          CXX: clang++-18
+          BLOOD_CC: clang-18
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 756c5a5f8a96e082fb4a05142776de778735e462
+          echo "Source $(git rev-parse HEAD)"
+          uname -sm
+          lscpu | grep -E '^Model name|^Architecture|^CPU\(s\)|^Vendor ID'
+          clang-18 --version
+          mkdir -p "$RUNNER_TEMP/tool"
+          cd "$RUNNER_TEMP/tool"
+          curl -fsSL --retry 3 'https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-${{ matrix.cpu }}.tar.gz' -o blood.tar.gz
+          echo '${{ matrix.digest }}  blood.tar.gz' | sha256sum --check
+          tar -xzf blood.tar.gz
+          compiler=$(find "$PWD" -name blood -type f -executable -print -quit)
+          test -x "$compiler"
+          export PATH="$(dirname "$compiler"):$PATH"
+          cd "$GITHUB_WORKSPACE"
+          blood version
+          bash experimental/blood/run.sh
+
