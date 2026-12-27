@@ -1,0 +1,156 @@
+crc-final
+https://github.com/Majkey25/nam-a2-engine/actions/runs/52095218960
+161083128071 windows success
+161083128415 compare success
+161083128422 host (ubuntu-24.04-arm) success
+161083128545 host (ubuntu-24.04) cancelled
+windows 161083128071
+accuracy: 20 captures, 0 failed checks: PASS
+compare 161083128415
+arm-none-eabi-gcc (15:13.2.rel1-2) 13.2.1 20231009
+    776	      0	      0	    776	    308	base.o
+    860	      0	      0	    860	    35c	table.o
+CALIBRATION 40
+CRC bytes=7980 original=406800 table=79760
+CRC bytes=49080 original=2502920 table=490760
+CRC PASS
+host (ubuntu-24.04-arm) 161083128422
+Model name:                              Neoverse-N2
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+   1284	      0	      0	   1284	    504	base.o
+   1364	      0	      0	   1364	    554	table.o
+MEASURE bytes=7980 old_ns=63593 new_ns=30649 p95_ns=63806/30706 paired_speedup=2.076 p10=2.071 p90=2.080
+MEASURE bytes=49080 old_ns=391347 new_ns=189175 p95_ns=393983/189575 paired_speedup=2.069 p10=2.065 p90=2.076
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=63580 new_ns=30627 p95_ns=63736/30735 paired_speedup=2.076 p10=2.073 p90=2.079
+MEASURE bytes=49080 old_ns=391378 new_ns=189241 p95_ns=392170/189793 paired_speedup=2.069 p10=2.064 p90=2.073
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=63582 new_ns=30631 p95_ns=63701/30740 paired_speedup=2.075 p10=2.071 p90=2.079
+MEASURE bytes=49080 old_ns=391373 new_ns=189121 p95_ns=396587/189642 paired_speedup=2.070 p10=2.065 p90=2.074
+VERIFIED files=16 changes=4096
+Ubuntu clang version 18.1.3 (1ubuntu1)
+   1253	      0	      0	   1253	    4e5	base.o
+   1237	      0	      0	   1237	    4d5	table.o
+MEASURE bytes=7980 old_ns=61103 new_ns=30512 p95_ns=61331/30593 paired_speedup=2.003 p10=1.999 p90=2.009
+MEASURE bytes=49080 old_ns=376244 new_ns=188244 p95_ns=377147/189128 paired_speedup=1.999 p10=1.992 p90=2.004
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=61120 new_ns=30520 p95_ns=61253/30688 paired_speedup=2.002 p10=2.000 p90=2.004
+MEASURE bytes=49080 old_ns=376203 new_ns=188386 p95_ns=376978/189226 paired_speedup=1.997 p10=1.992 p90=2.001
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=61136 new_ns=30535 p95_ns=61277/30641 paired_speedup=2.002 p10=1.999 p90=2.006
+MEASURE bytes=49080 old_ns=376202 new_ns=188283 p95_ns=376806/188759 paired_speedup=1.998 p10=1.993 p90=2.002
+VERIFIED files=16 changes=4096
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+host (ubuntu-24.04) 161083128545
+Model name:                              AMD EPYC 9V74 80-Core Processor
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+   1269	      0	      0	   1269	    4f5	base.o
+   1389	      0	      0	   1389	    56d	table.o
+MEASURE bytes=7980 old_ns=76147 new_ns=32597 p95_ns=77012/33256 paired_speedup=2.334 p10=2.321 p90=2.346
+MEASURE bytes=49080 old_ns=468217 new_ns=200541 p95_ns=470011/201895 paired_speedup=2.333 p10=2.322 p90=2.340
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=76038 new_ns=32585 p95_ns=76625/32750 paired_speedup=2.333 p10=2.328 p90=2.346
+MEASURE bytes=49080 old_ns=468209 new_ns=200533 p95_ns=470500/201787 paired_speedup=2.334 p10=2.330 p90=2.340
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=76062 new_ns=32579 p95_ns=76444/32828 paired_speedup=2.334 p10=2.327 p90=2.344
+MEASURE bytes=49080 old_ns=468062 new_ns=200527 p95_ns=469977/202594 paired_speedup=2.333 p10=2.316 p90=2.341
+VERIFIED files=16 changes=4096
+Ubuntu clang version 18.1.3 (1ubuntu1)
+   1147	      0	      0	   1147	    47b	base.o
+   1259	      0	      0	   1259	    4eb	table.o
+MEASURE bytes=7980 old_ns=58730 new_ns=32588 p95_ns=59062/32807 paired_speedup=1.801 p10=1.793 p90=1.807
+MEASURE bytes=49080 old_ns=361282 new_ns=200515 p95_ns=362326/201650 paired_speedup=1.801 p10=1.794 p90=1.805
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=58744 new_ns=32604 p95_ns=59126/32923 paired_speedup=1.801 p10=1.791 p90=1.808
+MEASURE bytes=49080 old_ns=361447 new_ns=200617 p95_ns=365881/202219 paired_speedup=1.801 p10=1.792 p90=1.809
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=58700 new_ns=32581 p95_ns=59213/32834 paired_speedup=1.802 p10=1.792 p90=1.811
+MEASURE bytes=49080 old_ns=361624 new_ns=200785 p95_ns=363356/202254 paired_speedup=1.800 p10=1.793 p90=1.805
+VERIFIED files=16 changes=4096
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy: 20 captures, 0 failed checks: PASS
+
+crc-remainder
+https://github.com/Majkey25/nam-a2-engine/actions/runs/52097318294
+161089895249 host (ubuntu-24.04) success
+161089895513 examples success
+161089895562 accuracy-6 success
+161089895567 prewarm success
+161089895583 accuracy-8 success
+161089895597 accuracy-5 success
+161089895616 accuracy-9 success
+161089895621 accuracy-7 success
+host (ubuntu-24.04) 161089895249
+Model name:                              INTEL(R) XEON(R) PLATINUM 8573C
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+   1269	      0	      0	   1269	    4f5	base.o
+   1389	      0	      0	   1389	    56d	table.o
+MEASURE bytes=7980 old_ns=79429 new_ns=33578 p95_ns=83091/34416 paired_speedup=2.364 p10=2.354 p90=2.384
+MEASURE bytes=49080 old_ns=488951 new_ns=206861 p95_ns=494371/210329 paired_speedup=2.362 p10=2.338 p90=2.386
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=79398 new_ns=33556 p95_ns=81318/34509 paired_speedup=2.364 p10=2.360 p90=2.374
+MEASURE bytes=49080 old_ns=488601 new_ns=206680 p95_ns=493057/208962 paired_speedup=2.361 p10=2.355 p90=2.367
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=79452 new_ns=33560 p95_ns=81474/34426 paired_speedup=2.365 p10=2.348 p90=2.384
+MEASURE bytes=49080 old_ns=488694 new_ns=206702 p95_ns=495142/210102 paired_speedup=2.363 p10=2.350 p90=2.374
+VERIFIED files=16 changes=4096
+Ubuntu clang version 18.1.3 (1ubuntu1)
+   1147	      0	      0	   1147	    47b	base.o
+   1259	      0	      0	   1259	    4eb	table.o
+MEASURE bytes=7980 old_ns=75333 new_ns=33682 p95_ns=76577/34624 paired_speedup=2.235 p10=2.211 p90=2.255
+MEASURE bytes=49080 old_ns=463057 new_ns=207513 p95_ns=466611/210478 paired_speedup=2.231 p10=2.214 p90=2.244
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=75322 new_ns=33675 p95_ns=77100/34540 paired_speedup=2.234 p10=2.207 p90=2.258
+MEASURE bytes=49080 old_ns=462930 new_ns=207408 p95_ns=472935/213505 paired_speedup=2.232 p10=2.190 p90=2.242
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=75325 new_ns=33680 p95_ns=77443/34641 paired_speedup=2.234 p10=2.211 p90=2.262
+MEASURE bytes=49080 old_ns=463839 new_ns=207468 p95_ns=476674/213334 paired_speedup=2.233 p10=2.201 p90=2.253
+VERIFIED files=16 changes=4096
+examples 161089895513
+accuracy-6 161089895562
+accuracy: 20 captures, 0 failed checks: PASS
+prewarm 161089895567
+accuracy-8 161089895583
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy-5 161089895597
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy-9 161089895616
+accuracy: 20 captures, 0 failed checks: PASS
+accuracy-7 161089895621
+accuracy: 20 captures, 0 failed checks: PASS
+
+crc-fixtures
+https://github.com/Majkey25/nam-a2-engine/actions/runs/52096453892
+161087096274 compare success
+compare 161087096274
+arm-none-eabi-gcc (15:13.2.rel1-2) 13.2.1 20231009
+    776	      0	      0	    776	    308	base.o
+    860	      0	      0	    860	    35c	table.o
+CALIBRATION 40
+CRC bytes=7980 original=406800 table=79760 file=0
+CRC bytes=49080 original=2502920 table=490760 file=1
+CRC bytes=49080 original=2502920 table=490760 file=2
+CRC bytes=7980 original=406800 table=79760 file=3
+CRC bytes=49080 original=2502920 table=490760 file=4
+CRC bytes=7980 original=406800 table=79760 file=5
+CRC bytes=49080 original=2502920 table=490760 file=6
+CRC bytes=7980 original=406800 table=79760 file=7
+CRC bytes=49080 original=2502920 table=490760 file=8
+CRC bytes=7980 original=406800 table=79760 file=9
+CRC bytes=49080 original=2502920 table=490760 file=10
+CRC bytes=7980 original=406800 table=79760 file=11
+CRC bytes=49080 original=2502920 table=490760 file=12
+CRC bytes=7980 original=406800 table=79760 file=13
+CRC bytes=49080 original=2502920 table=490760 file=14
+CRC bytes=7980 original=406800 table=79760 file=15
+CRC PASS

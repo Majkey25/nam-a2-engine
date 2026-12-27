@@ -1,0 +1,11 @@
+14.51.36260.0
+AMD Ryzen 5 3600 6-Core Processor
+MEASURE bytes=7980 old_ns=54537 new_ns=30677 p95_ns=67340/39277 paired_speedup=1.785 p10=1.678 p90=1.981
+MEASURE bytes=49080 old_ns=332320 new_ns=186600 p95_ns=449800/224560 paired_speedup=1.783 p10=1.674 p90=2.047
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=54297 new_ns=30287 p95_ns=70267/37860 paired_speedup=1.794 p10=1.533 p90=2.112
+MEASURE bytes=49080 old_ns=335560 new_ns=186100 p95_ns=425500/282340 paired_speedup=1.780 p10=1.430 p90=2.031
+VERIFIED files=16 changes=4096
+MEASURE bytes=7980 old_ns=63107 new_ns=34363 p95_ns=250567/280263 paired_speedup=1.785 p10=0.689 p90=3.886
+MEASURE bytes=49080 old_ns=422220 new_ns=270680 p95_ns=4031560/3230800 paired_speedup=1.748 p10=0.586 p90=3.292
+VERIFIED files=16 changes=4096
