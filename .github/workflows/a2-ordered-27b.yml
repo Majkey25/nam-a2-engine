@@ -1,0 +1,72 @@
+name: Check all accuracy logs in order
+on:
+  push:
+    branches: ['ci/a2-ordered-27b']
+permissions:
+  contents: read
+jobs:
+  compare:
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 4deccf859e955c90de182e586525bf5656890f55
+          test "$(git rev-parse HEAD^^)" = 3f774b07bef20fdd96aa9b20f77849d231ce059b
+          make --version
+          uname -sm
+          if [ "$(uname)" = Linux ]; then lscpu | grep 'Model name'; else sysctl -n machdep.cpu.brand_string; fi
+          base=$(git rev-parse HEAD^^)
+          candidate=$(git rev-parse HEAD^)
+          git checkout -q --detach "$candidate"
+          echo "BEGIN jobs=4"
+          /usr/bin/time -p make -s -C test/accuracy -j4 check-all V=1 > "$RUNNER_TEMP/4.out"
+          grep -E '^== |^accuracy: |^reference vs |^limits:' "$RUNNER_TEMP/4.out"
+          test "$(grep -c '^accuracy: 20 captures, 0 failed checks: PASS' "$RUNNER_TEMP/4.out")" = 8
+          test "$(grep -c '^reference vs .* ok Expected_failure_for_tuned_lite' >> engines/cortex-m7/a2lite-b16/nam_a2lite.c
+          if make -s -C test/accuracy -j4 cortex-m7-b16-small > fail.log 2>&1; then exit 1; fi
+          grep -F '== cortex-m7-b16, largest block 16' fail.log
+          grep -F Expected_failure_for_tuned_lite fail.log
+          echo 'Expected failure propagated'
+
+ "$RUNNER_TEMP/4.out")" = 2
+          test "$(find test/accuracy/build -name out.txt | wc -l)" = 8
+          for name in cortex-a76 cortex-m7 cortex-m7-b16 simd; do
+            for b in default small; do
+              log=test/accuracy/build/$name-$b/out.txt
+              label="$name"
+              size=64
+              if [ "$b" = small ]; then label="$name, largest block 16"; size=16; fi
+              test "$(head -1 "$log")" = "== $label"
+              grep -q "block sizes 1 to $size$" "$log"
+              grep -q '^accuracy: 20 captures, 0 failed checks: PASS' "$log"
+            done
+          done
+          wc -l "$RUNNER_TEMP/4.out"
+          du -sk test/accuracy/build
+          make -s -C test/accuracy clean
+          test ! -e test/accuracy/build
+          echo '#error Expected_failure_for_tuned_lite' >> engines/cortex-m7/a2lite-b16/nam_a2lite.c
+          if make -s -C test/accuracy -j4 cortex-m7-b16-small > fail.log 2>&1; then exit 1; fi
+          grep -F '== cortex-m7-b16, largest block 16' fail.log
+          grep -F Expected_failure_for_tuned_lite fail.log
+          echo 'Expected failure propagated'
+          git restore engines/cortex-m7/a2lite-b16/nam_a2lite.c
+          make -s -C test/accuracy clean
+          if [ "$(uname -m)" = aarch64 ]; then
+            git checkout -q --detach "$base"
+            echo "BEGIN jobs=1"
+            /usr/bin/time -p make -s -C test/accuracy -j1 check-all V=1 > "$RUNNER_TEMP/1.out"
+            wc -l "$RUNNER_TEMP/1.out"
+            du -sk test/accuracy/build
+            cmp "$RUNNER_TEMP/1.out" "$RUNNER_TEMP/4.out"
+            echo 'Entire verbose output matches including order and all captures'
+          fi
