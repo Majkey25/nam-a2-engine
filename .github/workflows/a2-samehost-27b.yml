@@ -1,0 +1,46 @@
+name: Compare make schedules on the same host
+on:
+  push:
+    branches: ['ci/a2-samehost-27b']
+permissions:
+  contents: read
+jobs:
+  compare:
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 33b713878f56c885b5883f126378b22d5112e4e0
+          test "$(git rev-parse HEAD^^)" = 3f774b07bef20fdd96aa9b20f77849d231ce059b
+          make --version
+          uname -sm
+          if [ "$(uname)" = Linux ]; then lscpu | grep 'Model name'; else sysctl -n machdep.cpu.brand_string; fi
+          base=$(git rev-parse HEAD^^)
+          candidate=$(git rev-parse HEAD^)
+          for jobs in 1 4; do
+            if [ "$jobs" = 1 ]; then git checkout -q --detach "$base"; else git checkout -q --detach "$candidate"; fi
+            git rev-parse HEAD
+            make -s -C test/accuracy clean
+            echo "BEGIN jobs=$jobs"
+            /usr/bin/time -p make -s -C test/accuracy -j"$jobs" check-all CAPTURES= V=1 > "$RUNNER_TEMP/$jobs.out"
+            test "$(grep -c '^accuracy: 6 captures, 0 failed checks: PASS' "$RUNNER_TEMP/$jobs.out")" = 8
+            grep -E '^== |^reference vs |^accuracy: | (ok|FAIL)$' "$RUNNER_TEMP/$jobs.out" | LC_ALL=C sort > "$RUNNER_TEMP/$jobs.checks"
+            wc -l "$RUNNER_TEMP/$jobs.checks"
+          done
+          cmp "$RUNNER_TEMP/1.checks" "$RUNNER_TEMP/4.checks"
+          echo "Identical checks with all six generated captures"
+          make -s -C test/accuracy clean
+          echo '#error Expected_failure_for_tuned_lite' >> engines/cortex-m7/a2lite-b16/nam_a2lite.c
+          if make -s -C test/accuracy -j4 cortex-m7-b16-small > fail.log 2>&1; then exit 1; fi
+          grep -F '== cortex-m7-b16, largest block 16' fail.log
+          grep -F Expected_failure_for_tuned_lite fail.log
+          echo 'Expected failure propagated'
