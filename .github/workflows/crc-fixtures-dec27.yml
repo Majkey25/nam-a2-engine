@@ -1,0 +1,46 @@
+name: Check the reader on the 16 NAMB files with Cortex-M7 emulation
+on:
+  push:
+    branches: ['ci/crc-fixtures-dec27']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 48d9edf933378b563afab03e1e9dac843382b462
+          test "$(git rev-parse HEAD^^)" = 3f774b07bef20fdd96aa9b20f77849d231ce059b
+          git show 3f774b07bef20fdd96aa9b20f77849d231ce059b:namb/namb_reader.c > base.c
+          sudo apt-get -qq update
+          sudo apt-get -y install gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
+          arm-none-eabi-gcc --version
+          flags="-mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard -O2 -Wall -Werror -Inamb -fdata-sections -ffunction-sections -fshort-enums"
+          arm-none-eabi-gcc $flags -std=c99 -Dnamb_parse=stock_parse -Dnamb_verify_crc=stock_verify_crc -Dnamb_status_str=stock_status_str -Dnamb_check_a2lite=stock_check_a2lite -Dnamb_check_a2full=stock_check_a2full -c base.c -o base.o
+          arm-none-eabi-gcc $flags -std=c99 -c namb/namb_reader.c -o table.o
+          arm-none-eabi-size base.o table.o
+          python3 - <<'PY' > fixtures.h
+          import zlib,struct,pathlib
+          paths = [pathlib.Path("weights/a2lite.namb"),pathlib.Path("weights/a2full.namb"),*sorted(pathlib.Path("test/captures").glob("*.namb"))]
+          assert len(paths)==16
+          for i,path in enumerate(paths):
+              a=path.read_bytes()
+              assert len(a)==struct.unpack_from('<I',a,8)[0] and len(a) in (7980,49080)
+              assert zlib.crc32(a[:24]+a[28:]) == struct.unpack_from('<I',a,24)[0]
+              print('const unsigned char a'+str(i)+'[] = {'+','.join(map(str,a))+'};')
+          print('const struct Fixture { const unsigned char* data; unsigned size; } examples[] = {')
+          for i in range(len(paths)):
+              print(f'{{a{i}, sizeof(a{i})}},')
+          print('};')
+          PY
+          arm-none-eabi-g++ $flags -include initializer_list -std=gnu++17 -fno-exceptions -fno-rtti -c verify.cpp -o verify.o
+          arm-none-eabi-gcc $flags --specs=nano.specs --specs=rdimon.specs -nostartfiles -Ttarget.ld -Wl,--gc-sections verify.o base.o table.o -o verify.elf
+          timeout 160 qemu-system-arm -M mps2-an500 -nographic -monitor none -serial none -icount shift=0,align=off,sleep=off -semihosting-config enable=on,target=native -kernel verify.elf > verdict.log 2>&1 || { cat verdict.log; exit 1; }
+          cat verdict.log
+          grep -q '^CRC PASS' verdict.log
