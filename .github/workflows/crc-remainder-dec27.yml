@@ -1,0 +1,66 @@
+name: Finish Linux x64 coverage for the NAMB reader
+on:
+  push:
+    branches: ['ci/crc-remainder-dec27']
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 48d9edf933378b563afab03e1e9dac843382b462
+          test "$(git rev-parse HEAD^^)" = 3f774b07bef20fdd96aa9b20f77849d231ce059b
+          git show 3f774b07bef20fdd96aa9b20f77849d231ce059b:namb/namb_reader.c > base.c
+          lscpu | grep '^Model name'
+          for cc in gcc clang; do
+            $cc --version
+            flags="-std=c99 -O2 -Wall -Wextra -Werror -Inamb"
+            $cc $flags -Dnamb_parse=stock_parse -Dnamb_verify_crc=stock_verify_crc -Dnamb_status_str=stock_status_str -Dnamb_check_a2lite=stock_check_a2lite -Dnamb_check_a2full=stock_check_a2full -c base.c -o base.o
+            $cc $flags -c namb/namb_reader.c -o table.o
+            size base.o table.o
+            $cc $flags bench_crc.c base.o table.o -o timings
+            for i in 1 2 3; do ./timings weights/a2lite.namb weights/a2full.namb test/captures/*.namb; done
+          done
+  remaining:
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        job:
+          - name: accuracy-5
+            cmd: "make -C test/accuracy check TARGET=cortex-m7 TUNE=-b16"
+          - name: accuracy-6
+            cmd: "make -C test/accuracy check TARGET=cortex-m7 TUNE=-b16 DEFS='-DNAM_A2LITE_MAX_BUFFER_SIZE=16 -DNAM_A2FULL_MAX_BUFFER_SIZE=16'"
+          - name: accuracy-7
+            cmd: "make -C test/accuracy check TARGET=simd"
+          - name: accuracy-8
+            cmd: "make -C test/accuracy check TARGET=simd DEFS='-DNAM_A2LITE_MAX_BUFFER_SIZE=16 -DNAM_A2FULL_MAX_BUFFER_SIZE=16'"
+          - name: accuracy-9
+            cmd: "make -C test/accuracy check TARGET=simd CC=clang"
+          - name: examples
+            cmd: "make -C example check-all"
+          - name: prewarm
+            cmd: "make -C bench/cortex-m7 check-prewarm"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 48d9edf933378b563afab03e1e9dac843382b462
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 48d9edf933378b563afab03e1e9dac843382b462
+          ${{ matrix.job.cmd }}
