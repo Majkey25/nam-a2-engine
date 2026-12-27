@@ -1,0 +1,49 @@
+name: Time host accuracy checks
+on:
+  push:
+    branches: ['ci/a2-parallel-27b']
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        mode: [parallel, serial]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Run full comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 33b713878f56c885b5883f126378b22d5112e4e0
+          test "$(git rev-parse HEAD^^)" = 3f774b07bef20fdd96aa9b20f77849d231ce059b
+          jobs=4
+          if [[ '${{ matrix.mode }}' = serial ]]; then
+            git checkout --detach HEAD^^
+            jobs=1
+          else
+            git checkout --detach HEAD^
+          fi
+          git rev-parse HEAD
+          nproc
+          lscpu | grep 'Model name'
+          cc --version
+          make --version
+          /usr/bin/time -f 'TIMING wall=%e user=%U sys=%S rss=%M' make -C test/accuracy -j"$jobs" check-all | tee output
+          test "$(grep -c '^accuracy: 20 captures, 0 failed checks: PASS' output)" = 8
+          test "$(grep -c '^reference vs .* ok$' output)" = 2
+          grep -E '^== |^accuracy:|^reference vs ' output | sort
+          du -sk test/accuracy/build
+          if [[ $jobs == 4 ]]; then
+            test "$(find test/accuracy/build -name out.txt | wc -l)" = 8
+            for file in test/accuracy/build/*/out.txt; do echo "$file"; grep '^limits:' "$file"; grep '^accuracy:' "$file"; done
+            make -C test/accuracy clean
+            test ! -e test/accuracy/build
+          fi
