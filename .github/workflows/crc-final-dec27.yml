@@ -1,0 +1,92 @@
+name: Compare NAMB reader work and storage
+on:
+  push:
+    branches: ['ci/crc-final-dec27']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 48d9edf933378b563afab03e1e9dac843382b462
+          test "$(git rev-parse HEAD^^)" = 3f774b07bef20fdd96aa9b20f77849d231ce059b
+          git show 3f774b07bef20fdd96aa9b20f77849d231ce059b:namb/namb_reader.c > base.c
+          sudo apt-get -qq update
+          sudo apt-get -y install gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
+          arm-none-eabi-gcc --version
+          flags="-mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard -O2 -Wall -Inamb -fdata-sections -ffunction-sections -fshort-enums"
+          arm-none-eabi-gcc $flags -std=c99 -Dnamb_parse=stock_parse -Dnamb_verify_crc=stock_verify_crc -Dnamb_status_str=stock_status_str -Dnamb_check_a2lite=stock_check_a2lite -Dnamb_check_a2full=stock_check_a2full -c base.c -o base.o
+          arm-none-eabi-gcc $flags -std=c99 -c namb/namb_reader.c -o table.o
+          arm-none-eabi-size base.o table.o
+          python3 - <<'PY' > fixtures.h
+          import zlib,struct
+          for n,name in [(7980,"lite"),(49080,"full")]:
+              a=bytearray((i*73+17)%256 for i in range(n))
+              struct.pack_into('<I',a,8,n)
+              struct.pack_into('<I',a,24,zlib.crc32(a[:24]+a[28:]))
+              print('const unsigned char '+name+'[] = {'+','.join(map(str,a))+'};')
+          PY
+          arm-none-eabi-g++ $flags -include initializer_list -std=gnu++17 -fno-exceptions -fno-rtti -c verify.cpp -o verify.o
+          arm-none-eabi-gcc $flags --specs=nano.specs --specs=rdimon.specs -nostartfiles -Ttarget.ld -Wl,--gc-sections verify.o base.o table.o -o verify.elf
+          timeout 160 qemu-system-arm -M mps2-an500 -nographic -monitor none -serial none -icount shift=0,align=off,sleep=off -semihosting-config enable=on,target=native -kernel verify.elf > verdict.log 2>&1 || cat verdict.log
+          cat verdict.log
+          grep -q '^CRC PASS' verdict.log
+  host:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 48d9edf933378b563afab03e1e9dac843382b462
+          test "$(git rev-parse HEAD^^)" = 3f774b07bef20fdd96aa9b20f77849d231ce059b
+          git show 3f774b07bef20fdd96aa9b20f77849d231ce059b:namb/namb_reader.c > base.c
+          lscpu | grep '^Model name'
+          for cc in gcc clang; do
+            $cc --version
+            flags="-std=c99 -O2 -Wall -Wextra -Werror -Inamb"
+            $cc $flags -Dnamb_parse=stock_parse -Dnamb_verify_crc=stock_verify_crc -Dnamb_status_str=stock_status_str -Dnamb_check_a2lite=stock_check_a2lite -Dnamb_check_a2full=stock_check_a2full -c base.c -o base.o
+            $cc $flags -c namb/namb_reader.c -o table.o
+            size base.o table.o
+            $cc $flags bench_crc.c base.o table.o -o timings
+            for i in 1 2 3; do ./timings weights/a2lite.namb weights/a2full.namb test/captures/*.namb; done
+          done
+          make -C test/accuracy check-all
+          make -C test/accuracy check TARGET=simd CC=clang
+          make -C example check-all
+          make -C bench/cortex-m7 check-prewarm
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 48d9edf933378b563afab03e1e9dac843382b462
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          if((git rev-parse HEAD) -ne '48d9edf933378b563afab03e1e9dac843382b462'){throw 'bad source'}
+          $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          $inc = '/Ireference','/Inamb','/Iengines/simd/a2lite','/Iengines/simd/a2full','/Itest/accuracy'
+          cl /nologo /std:c11 /O2 /fp:precise /utf-8 /bigobj /D_CRT_SECURE_NO_WARNINGS @inc test/accuracy/accuracy.c test/accuracy/a2_reference_f32.c reference/a2_reference.c namb/namb_reader.c engines/simd/a2lite/nam_a2lite.c engines/simd/a2full/nam_a2full.c /Febuild/accuracy.exe /Fobuild/
+          $captures = (Get-ChildItem test/captures/*.namb | Sort-Object Name).FullName
+          ./build/accuracy.exe test/golden_input.raw @captures
