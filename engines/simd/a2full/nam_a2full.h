@@ -21,6 +21,7 @@
 #define NAM_A2FULL_PREWARM_SAMPLES 6347
 /* This engine has nam_a2full_prewarm_constant. */
 #define NAM_A2FULL_HAS_PREWARM_CONSTANT 1
+#define NAM_A2FULL_HAS_INSTRUCTION_SET 1
 
 #define A2_SIMD_CHANNELS 8
 #define A2_SIMD_MAX NAM_A2FULL_MAX_BUFFER_SIZE

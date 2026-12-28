@@ -238,9 +238,11 @@ static void a2_simd_avx2_lite_run(A2_SIMD_NAME(_t) * inst, const float* in, floa
 /* Short blocks stay with AVX2. One of its vectors holds 8 frames. With Clang,
  * three of them hold 24 in one tile of A2-Lite, which was faster on Zen 4 than
  * two vectors of 16. */
+enum { A2_SIMD_AVX512_MIN_FRAMES = A2_SIMD_CHANNELS == 3 ? 25 : 9 };
+
 static void a2_simd_avx512_or_avx2_run(A2_SIMD_NAME(_t) * inst, const float* in, float* out, int num_frames)
 {
-    if (num_frames <= (A2_SIMD_CHANNELS == 3 ? 24 : 8))
+    if (num_frames < A2_SIMD_AVX512_MIN_FRAMES)
         A2_SIMD_AVX2_RUN(inst, in, out, num_frames);
     else
         a2_simd_avx512_run(inst, in, out, num_frames);
@@ -284,7 +286,8 @@ static int a2_simd_x86_level(void)
         unsigned r[4];
         a2_simd_cpuid(0, 0, r);
         const unsigned leaves = r[0];
-        const int use_avx512 = A2_SIMD_CHANNELS == 8 || r[1] == 0x68747541; /* "Auth", from AuthenticAMD */
+        const int amd = r[1] == 0x68747541; /* "Auth", from AuthenticAMD */
+        const int use_avx512 = A2_SIMD_MAX >= A2_SIMD_AVX512_MIN_FRAMES && (A2_SIMD_CHANNELS == 8 || amd);
         a2_simd_cpuid(1, 0, r);
         const unsigned ecx = r[2];
         int found = 0;
